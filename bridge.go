@@ -240,13 +240,19 @@ func (b *bridge) callTool(ctx context.Context, params json.RawMessage) (any, err
 	if !slices.ContainsFunc(found.Tools, func(t tool) bool { return t.Name == request.Name }) {
 		return failure("unknown tool: " + request.Name), nil
 	}
+	data, err := b.server.askTool(ctx, request.Name, request.Arguments)
+	if err != nil {
+		return failure(err.Error()), nil
+	}
+	return text(readable(data)), nil
+}
+
+// askTool uses a tool, and asks again while it is still waiting.
+func (s *server) askTool(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error) {
 	for deadline := time.Now().Add(patience); ; {
-		data, err := b.server.callTool(ctx, request.Name, request.Arguments)
-		if err != nil {
-			return failure(err.Error()), nil
-		}
-		if !stillWaiting(data) || time.Now().After(deadline) {
-			return text(readable(data)), nil
+		data, err := s.callTool(ctx, name, input)
+		if err != nil || !stillWaiting(data) || time.Now().After(deadline) {
+			return data, err
 		}
 	}
 }

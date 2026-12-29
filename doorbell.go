@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -148,13 +149,17 @@ func waitAtDoor(path string) int {
 	heard := ""
 	if door, err := net.Dial("unix", filepath.FromSlash(path)); err == nil {
 		message, _ := io.ReadAll(door)
-		heard = string(message)
+		heard = strings.TrimSuffix(string(message), "\n")
 	}
+	return leave(heard)
+}
+
+func leave(heard string) int {
 	switch heard {
-	case somethingNew + "\n":
+	case somethingNew:
 		fmt.Println("There is something new. Read it, act on it, answer, and listen again.")
 		return 0
-	case tokenRefused + "\n":
+	case tokenRefused:
 		fmt.Println("The connection expired or was removed. It has to be created again.")
 	default:
 		fmt.Println("The bridge is not running any more.")

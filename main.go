@@ -9,6 +9,9 @@
 // "agent-bridge listen <socket>" waits until the server has something new and
 // ends. Agents that can run a command in the background use it to be woken up
 // without staying busy.
+//
+// It also works without MCP: "connect" keeps the connection, and then "guide",
+// "call" and "listen" are all that an agent with a terminal needs.
 package main
 
 import (
@@ -20,41 +23,60 @@ import (
 	"syscall"
 )
 
-const version = "0.3.1"
+const version = "0.4.0"
+
+const usage = `usage:
+  agent-bridge                          speak MCP
+  agent-bridge connect <name> <phrase>  keep BRIDGE_URL and BRIDGE_TOKEN, and add a skill to Claude Code
+  agent-bridge guide                    what the server offers and how to use it
+  agent-bridge call <tool> [json | -]   use a tool
+  agent-bridge listen [socket]          wait until there is something new
+  agent-bridge version`
 
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("[agent-bridge] ")
-	switch {
-	case len(os.Args) == 3 && os.Args[1] == "listen":
-		os.Exit(waitAtDoor(os.Args[2]))
-	case len(os.Args) == 2 && os.Args[1] == "version":
-		fmt.Println(version)
-	case len(os.Args) == 1:
-		if err := serve(); err != nil {
-			log.Fatal(err)
-		}
-	default:
-		log.Fatal("usage: agent-bridge [listen <socket> | version]")
+	if err := run(os.Args[1:]); err != nil {
+		log.Fatal(err)
 	}
+}
+
+func run(arguments []string) error {
+	if len(arguments) == 0 {
+		return serve()
+	}
+	switch name, rest := arguments[0], arguments[1:]; {
+	case name == "connect" && len(rest) == 2:
+		return connect(rest[0], rest[1])
+	case name == "guide" && len(rest) == 0:
+		return guide()
+	case name == "call" && len(rest) == 1:
+		return call(rest[0], "{}")
+	case name == "call" && len(rest) == 2:
+		return call(rest[0], rest[1])
+	case name == "listen" && len(rest) == 0:
+		os.Exit(listenAlone())
+	case name == "listen" && len(rest) == 1:
+		os.Exit(waitAtDoor(rest[0]))
+	case name == "version" && len(rest) == 0:
+		fmt.Println(version)
+		return nil
+	}
+	return errors.New(usage)
 }
 
 // serve talks to the agent until it leaves.
 func serve() error {
-	base, err := serverAddress(os.Getenv("BRIDGE_URL"))
+	found, err := fromEnvironment()
 	if err != nil {
 		return err
-	}
-	token := os.Getenv("BRIDGE_TOKEN")
-	if token == "" {
-		return errors.New("BRIDGE_TOKEN is missing")
 	}
 	program, err := os.Executable()
 	if err != nil {
 		return err
 	}
 
-	server := newServer(base, token)
+	server := newServer(found.URL, found.Token)
 	bell, err := openDoorbell(server)
 	if err != nil {
 		return err

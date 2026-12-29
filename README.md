@@ -16,6 +16,7 @@ flowchart LR
 
 - **One binary.** No runtime, no dependencies outside Go's standard library.
 - **It wakes the agent up.** MCP servers cannot start a conversation. [This one can](#waking-the-agent-up).
+- **It works without MCP too.** As [a plain command](#as-a-command), the agent has it at once and in any folder.
 - **The same binary for everybody.** Builds are reproducible, and the installers only accept [the exact file](#where-the-binary-comes-from) their commit names.
 
 ## Install
@@ -23,20 +24,48 @@ flowchart LR
 On macOS, Linux, WSL or Git Bash:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.1/install.sh | sh -s -- ~/my-agent
+curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.4.0/install.sh | sh -s -- ~/my-agent
 ```
 
 On Windows, with PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.1/install.ps1))) "$HOME\my-agent"
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.4.0/install.ps1))) "$HOME\my-agent"
 ```
 
 It leaves one file in that folder, `agent-bridge`, and touches nothing else. To uninstall it, delete the file. With Go, `go install github.com/lamasdev/agent-bridge-mcp@latest` works too, and names it `agent-bridge-mcp`.
 
 ## Connect
 
-Your service gives you the address and the token. With Claude Code:
+Your service gives you the address and the token. There are two ways to use them.
+
+### As a command
+
+For people who just want to say “Librarian, wake up” in Claude Code, wherever they are:
+
+```sh
+BRIDGE_URL=https://example.com/agent BRIDGE_TOKEN=your-token \
+  ~/my-agent/agent-bridge connect librarian 'Librarian, wake up'
+```
+
+```powershell
+$env:BRIDGE_URL = 'https://example.com/agent'; $env:BRIDGE_TOKEN = 'your-token'
+& "$HOME\my-agent\agent-bridge.exe" connect librarian 'Librarian, wake up'
+```
+
+It checks the connection, keeps it in `connection.json` next to the program, and adds a small [skill](https://code.claude.com/docs/en/skills) to Claude Code, `~/.claude/skills/librarian`. There is nothing to restart. Any agent with a terminal can use the same commands:
+
+| Command | What it does |
+| --- | --- |
+| `agent-bridge guide` | Says what the server offers and how to use it from here |
+| `agent-bridge call <tool> '<json>'` | Uses a tool. `-` reads the arguments from the input |
+| `agent-bridge listen` | Waits until there is something new |
+
+To disconnect, delete both folders.
+
+### As an MCP server
+
+With Claude Code:
 
 ```sh
 claude mcp add my-service \
@@ -93,12 +122,13 @@ agent-bridge listen <socket>
 
 The command is written so that Bash, Zsh and PowerShell all read it alike. It ends when the server sends a `notice`. An agent that can run commands in the background, such as Claude Code, notices that it ended, asks the server what is new, and leaves it running again. Meanwhile it is free to do anything else.
 
-The live stream is only open while somebody listens. The command never sees the token: it talks to the bridge that is already running, through a private socket. Agents that cannot do this can use a tool that waits, if the server offers one.
+The live stream is only open while somebody listens. With MCP, the command never sees the token: it talks to the bridge that is already running, through a private socket. [As a command](#as-a-command), `agent-bridge listen` needs no socket. Agents that cannot do this can use a tool that waits, if the server offers one.
 
 ## Safety
 
 - The token is only sent to `BRIDGE_URL`, always over HTTPS except on your own computer. Redirects are refused.
-- The bridge runs no commands and reads none of your files.
+- The bridge runs no commands and reads none of your files, except the `connection.json` that `connect` writes. It holds the token, and only your user can read it.
+- `connect` never replaces a skill that it did not write, and the skill gives no permissions: your agent still asks you before running each command.
 - **The server decides the tools and their texts, and your agent reads them.** Connect only to servers you trust.
 
 ### Where the binary comes from
