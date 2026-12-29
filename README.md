@@ -16,17 +16,23 @@ flowchart LR
 
 - **One binary.** No runtime, no dependencies outside Go's standard library.
 - **It wakes the agent up.** MCP servers cannot start a conversation. [This one can](#waking-the-agent-up).
-- **The same binary for everybody.** Builds are reproducible, and the installer only accepts [the exact file](#where-the-binary-comes-from) its commit names.
+- **The same binary for everybody.** Builds are reproducible, and the installers only accept [the exact file](#where-the-binary-comes-from) their commit names.
 
 ## Install
 
-On macOS, Linux, or Windows with Git Bash or WSL:
+On macOS, Linux, WSL or Git Bash:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.2.0/install.sh | sh -s -- ~/my-agent
+curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.0/install.sh | sh -s -- ~/my-agent
 ```
 
-It leaves one file, `~/my-agent/agent-bridge`, and touches nothing else. To uninstall it, delete the file. With Go, `go install github.com/lamasdev/agent-bridge-mcp@latest` works too, and names it `agent-bridge-mcp`.
+On Windows, with PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.0/install.ps1))) "$HOME\my-agent"
+```
+
+It leaves one file in that folder, `agent-bridge`, and touches nothing else. To uninstall it, delete the file. With Go, `go install github.com/lamasdev/agent-bridge-mcp@latest` works too, and names it `agent-bridge-mcp`.
 
 ## Connect
 
@@ -37,6 +43,10 @@ claude mcp add my-service \
   -e BRIDGE_URL=https://example.com/agent \
   -e BRIDGE_TOKEN=your-token \
   -- ~/my-agent/agent-bridge
+```
+
+```powershell
+claude mcp add my-service -e BRIDGE_URL=https://example.com/agent -e BRIDGE_TOKEN=your-token '--' "$HOME\my-agent\agent-bridge.exe"
 ```
 
 Any MCP client that starts local servers works the same way: run `agent-bridge` with those two variables.
@@ -81,7 +91,7 @@ MCP only lets an agent ask. So the instructions that the agent receives include 
 agent-bridge listen <socket>
 ```
 
-It ends when the server sends a `notice`. An agent that can run commands in the background, such as Claude Code, notices that it ended, asks the server what is new, and leaves it running again. Meanwhile it is free to do anything else.
+The command is written so that Bash, Zsh and PowerShell all read it alike. It ends when the server sends a `notice`. An agent that can run commands in the background, such as Claude Code, notices that it ended, asks the server what is new, and leaves it running again. Meanwhile it is free to do anything else.
 
 The live stream is only open while somebody listens. The command never sees the token: it talks to the bridge that is already running, through a private socket. Agents that cannot do this can use a tool that waits, if the server offers one.
 
@@ -93,7 +103,7 @@ The live stream is only open while somebody listens. The command never sees the 
 
 ### Where the binary comes from
 
-[GitHub Actions](.github/workflows/release.yml) compiles every release. The same source always gives the same file, so [`install.sh`](install.sh) carries the checksum of each binary: GitHub does not publish any other, and your computer does not install any other. Pin the installer to a tag or a commit and you know exactly what will run.
+[GitHub Actions](.github/workflows/release.yml) compiles every release. The same source always gives the same file, so the installers, [`install.sh`](install.sh) and [`install.ps1`](install.ps1), carry the checksum of each binary: GitHub does not publish any other, and your computer does not install any other. Pin the installer to a tag or a commit and you know exactly what will run.
 
 Check it yourself:
 
@@ -108,7 +118,7 @@ You need Go 1.27.5; an older one downloads it by itself.
 
 ```sh
 go test ./...               # builds the program and uses it as an agent would
-scripts/build.sh --pin      # after changing the code: new binaries, new checksums in install.sh
+scripts/build.sh --pin      # after changing the code: new binaries, new checksums in the installers
 ```
 
 To release, change `version` in [`main.go`](main.go), pin, commit, and push a `v…` tag.

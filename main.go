@@ -20,7 +20,7 @@ import (
 	"syscall"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
 	log.SetFlags(0)
@@ -65,8 +65,7 @@ func serve() error {
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	gone := make(chan error, 1)
 	go func() {
-		listenCommand := fmt.Sprintf("%s listen %s", quote(program), quote(bell.path))
-		gone <- newBridge(server, listenCommand, os.Stdout).run(os.Stdin)
+		gone <- newBridge(server, listenCommand(program, bell.path), os.Stdout).run(os.Stdin)
 	}()
 
 	select {

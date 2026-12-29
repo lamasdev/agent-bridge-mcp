@@ -167,11 +167,29 @@ func (a *agent) leave() {
 	a.command.Wait()
 }
 
-// listen runs the command that waits in the background.
-func listen(socket string) (exitCode int, said string) {
-	command := exec.Command(program, "listen", socket)
+// shells are those an agent may use here to run a command.
+func shells() map[string][]string {
+	if runtime.GOOS != "windows" {
+		return map[string][]string{"sh": {"sh", "-c"}}
+	}
+	found := map[string][]string{"Windows PowerShell": {"powershell", "-NoProfile", "-Command"}, "PowerShell": {"pwsh", "-NoProfile", "-Command"}}
+	// The one of Git, and not the one of WSL.
+	if bash := `C:\Program Files\Git\bin\bash.exe`; exec.Command(bash, "--version").Run() == nil {
+		found["Git Bash"] = []string{bash, "-c"}
+	}
+	return found
+}
+
+// end is how a command that waited in the background finished.
+type end struct {
+	code int
+	said string
+}
+
+func runIn(shell []string, line string) end {
+	command := exec.Command(shell[0], append(shell[1:], line)...)
 	output, _ := command.CombinedOutput()
-	return command.ProcessState.ExitCode(), string(output)
+	return end{command.ProcessState.ExitCode(), string(output)}
 }
 
 func until(t *testing.T, what string, check func() bool) {
@@ -193,7 +211,7 @@ func TestOffersWhatTheServerDescribes(t *testing.T) {
 	if hello["protocolVersion"] != "2025-06-18" {
 		t.Errorf("another protocol: %v", hello["protocolVersion"])
 	}
-	if instructions := hello["instructions"].(string); !strings.HasPrefix(instructions, "Lend <books>.\n") || !strings.Contains(instructions, "run this in the background: \"") {
+	if instructions := hello["instructions"].(string); !strings.HasPrefix(instructions, "Lend <books>.\n") || !strings.Contains(instructions, "run this in the background: ") {
 		t.Errorf("unexpected instructions: %s", instructions)
 	}
 	fmt.Fprintln(agent.input, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
@@ -235,46 +253,53 @@ func TestWakesUpACommandInTheBackground(t *testing.T) {
 	library := openLibrary(t)
 	agent := startAgent(t, library.URL+"/lib")
 	instructions := agent.ask("initialize", `{}`).Result["instructions"].(string)
-	socket := strings.ReplaceAll(regexp.MustCompile(`listen "(.+)"`).FindStringSubmatch(instructions)[1], `\\`, `\`)
+	command := regexp.MustCompile(`(?m)in the background: (.+)$`).FindStringSubmatch(instructions)[1]
 	if library.streams.Load() != 0 {
 		t.Error("the stream is open and nobody listens")
 	}
 
-	type end struct {
-		code int
-		said string
+	// It works more than once, and in every shell.
+	var anyShell []string
+	for name, shell := range shells() {
+		anyShell = shell
+		woken := make(chan end)
+		go func() { woken <- runIn(shell, command) }()
+		until(t, "the stream opens from "+name, func() bool { return library.streams.Load() == 1 })
+		// The notice arrives in two pieces, after a heartbeat that means nothing.
+		library.notices <- "event: heartbeat\ndata: {}\n\nevent: not"
+		library.notices <- "ice\ndata: {}\n\n"
+		if got := <-woken; got.code != 0 || !strings.Contains(got.said, "something new") {
+			t.Errorf("%s was not woken up: %+v", name, got)
+		}
+		until(t, "the stream closes", func() bool { return library.streams.Load() == 0 })
 	}
-	first := make(chan end)
-	go func() { code, said := listen(socket); first <- end{code, said} }()
-	until(t, "the stream opens", func() bool { return library.streams.Load() == 1 })
-	// The notice arrives in two pieces, after a heartbeat that means nothing.
-	library.notices <- "event: heartbeat\ndata: {}\n\nevent: not"
-	library.notices <- "ice\ndata: {}\n\n"
-	if got := <-first; got.code != 0 || !strings.Contains(got.said, "something new") {
-		t.Errorf("it was not woken up: %+v", got)
-	}
-	until(t, "the stream closes", func() bool { return library.streams.Load() == 0 })
-
-	// It works more than once.
-	go func() { code, said := listen(socket); first <- end{code, said} }()
-	until(t, "the stream opens again", func() bool { return library.streams.Load() == 1 })
-	library.notices <- "event: notice\ndata: {}\n\n"
-	if got := <-first; got.code != 0 {
-		t.Errorf("it was not woken up again: %+v", got)
-	}
-	until(t, "the stream closes again", func() bool { return library.streams.Load() == 0 })
 
 	// The token stops working: it says so instead of trying forever.
 	library.expired.Store(true)
-	if code, said := listen(socket); code != 1 || !strings.Contains(said, "expired or was removed") {
-		t.Errorf("an expired token ends with %d: %s", code, said)
+	if got := runIn(anyShell, command); got.code != 1 || !strings.Contains(got.said, "expired or was removed") {
+		t.Errorf("an expired token ends with %+v", got)
 	}
 	agent.leave()
-	if code, said := listen(socket); code != 1 || !strings.Contains(said, "not running") {
-		t.Errorf("without a bridge it ends with %d: %s", code, said)
+	if got := runIn(anyShell, command); got.code != 1 || !strings.Contains(got.said, "not running") {
+		t.Errorf("without a bridge it ends with %+v", got)
 	}
-	if _, err := os.Stat(filepath.Dir(socket)); !os.IsNotExist(err) {
+	socket := command[strings.LastIndex(command, " listen ")+len(" listen "):]
+	if _, err := os.Stat(filepath.Dir(filepath.FromSlash(socket))); !os.IsNotExist(err) {
 		t.Error("the private folder is still there")
+	}
+}
+
+func TestQuotesOnlyWhatNeedsIt(t *testing.T) {
+	for path, want := range map[string]string{
+		"/home/ana/agent-bridge":         "/home/ana/agent-bridge",
+		"C:/Users/ANARUI~1/agent-bridge": "C:/Users/ANARUI~1/agent-bridge",
+		"/home/ana ruiz/agent-bridge":    `"/home/ana ruiz/agent-bridge"`,
+		"/home/$(whoami)/`id`/a\"b\\c":   "\"/home/\\$(whoami)/\\`id\\`/a\\\"b\\\\c\"",
+		"/tmp/a;b":                       `"/tmp/a;b"`,
+	} {
+		if got := quote(path); got != want {
+			t.Errorf("%s: got %s, want %s", path, got, want)
+		}
 	}
 }
 

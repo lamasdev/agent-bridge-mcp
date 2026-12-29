@@ -31,7 +31,7 @@ jobs:
           go-version-file: go.mod
       - name: Check the format
         run: test -z "$(gofmt -l .)"
-      - name: Check that install.sh expects these binaries
+      - name: Check that the installers expect these binaries
         run: scripts/build.sh
 
   commits:

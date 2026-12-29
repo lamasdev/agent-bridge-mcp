@@ -10,7 +10,6 @@ import (
 	"io"
 	"log"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -281,9 +280,4 @@ func failure(message string) object {
 	result := text(message)
 	result["isError"] = true
 	return result
-}
-
-// quote makes a path safe to paste in a shell.
-func quote(path string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "`", "\\`").Replace(path) + `"`
 }

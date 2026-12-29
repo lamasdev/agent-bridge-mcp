@@ -146,7 +146,7 @@ func (d *doorbell) close() {
 // on, and says with its exit code whether there is something to read.
 func waitAtDoor(path string) int {
 	heard := ""
-	if door, err := net.Dial("unix", path); err == nil {
+	if door, err := net.Dial("unix", filepath.FromSlash(path)); err == nil {
 		message, _ := io.ReadAll(door)
 		heard = string(message)
 	}

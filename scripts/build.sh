@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds every binary into dist/. The same source always gives the same files, on any computer:
-# that is how install.sh can know what each binary has to be before it is published.
+# that is how the installers can know what each binary has to be before it is published.
 #
-#   scripts/build.sh          builds, and fails if install.sh expects anything else
-#   scripts/build.sh --pin    builds, and writes the new version and checksums into install.sh
+#   scripts/build.sh          builds, and fails if the installers expect anything else
+#   scripts/build.sh --pin    builds, and writes the new version and checksums into both installers
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,15 +22,22 @@ for target in $targets; do
   checksums+="${target//-/_}=$(sha256 "$file")"$'\n'
 done
 
-pinned="$(sed -n '/^# pinned/,/^# end/p' install.sh | sed '1d;$d')"
+# The same lines, as PowerShell writes them.
+checksums_ps1="$(printf '%s' "$checksums" | grep -E '^(version|windows_)' | sed -E "s/^(.*)=(.*)$/\$\1 = '\2'/")"$'\n'
+
+pinned() { sed -n '/^# pinned/,/^# end/p' "$1" | sed '1d;$d'; }
+pin() {
+  { sed '/^# pinned/q' "$1"; printf '%s' "$2"; sed -n '/^# end/,$p' "$1"; } > "dist/$1"
+  cat "dist/$1" > "$1" && rm "dist/$1"
+}
 if [ "${1:-}" = --pin ]; then
-  { sed '/^# pinned/q' install.sh; printf '%s' "$checksums"; sed -n '/^# end/,$p' install.sh; } > dist/install.sh
-  cat dist/install.sh > install.sh && rm dist/install.sh
-  echo "install.sh now installs $version"
-elif [ "$pinned"$'\n' != "$checksums" ]; then
-  echo 'These are not the binaries that install.sh expects. Run scripts/build.sh --pin' >&2
-  diff <(printf '%s\n' "$pinned") <(printf '%s' "$checksums") >&2 || true
-  exit 1
+  pin install.sh "$checksums"
+  pin install.ps1 "$checksums_ps1"
+  echo "The installers now install $version"
+elif [ "$(pinned install.sh)"$'\n' = "$checksums" ] && [ "$(pinned install.ps1)"$'\n' = "$checksums_ps1" ]; then
+  echo "$version matches the installers"
 else
-  echo "$version matches install.sh"
+  echo 'These are not the binaries that the installers expect. Run scripts/build.sh --pin' >&2
+  printf '%s' "$checksums" >&2
+  exit 1
 fi

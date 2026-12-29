@@ -7,13 +7,13 @@
 set -eu
 
 # pinned by scripts/build.sh
-version=0.2.0
-darwin_arm64=b10f548976e5072d50a1fddb5b46f9164a5089f99ccb85accd07ae4a55a91e9a
-darwin_amd64=57731b9981fe3c42e91d9923df772b0bf17382a2090bbf69b0960c3c786e2e40
-linux_arm64=aaebc9b7f0e381930770333766b24f98b7388c82fee94973cc345d3932980c0b
-linux_amd64=a08917cfbcd0e630503051c741fb254257811af31470380dc8bf463ad0c1b9f8
-windows_arm64=6687249d717fed4b3db8fc2bbf8129a4bef52f702a14f99f0bcd6dc75f2591d3
-windows_amd64=80f6a9211af8af48691747aaa1a8b9253c41308ecec66dfb46b2231cef778b90
+version=0.3.0
+darwin_arm64=b47e82faff04bc354622a7b3768c60cc9566b817d0db33e0164a190993c90c5d
+darwin_amd64=807af1cc1d994baf178ac2e0a7e24fbec4d22ed1c1c032e8c16d454882e1df2c
+linux_arm64=5ed40232e3cd66a7febfe5fd115d2a0bd7e07e41685249a483182449147db7c6
+linux_amd64=57bcdfcd06b77986652c61e95db73e61b984ec8b9b5679f6c93de3029f2af146
+windows_arm64=fb2ce324171983a74d3dfde4499e8f7205fd7e46ff99047da8c7427190d849b7
+windows_amd64=1b384a8711791242a5e3b26e4f904ce107721a06f82237f7b81fcf79862a2bb7
 # end
 
 folder="${1:-.}"
@@ -34,14 +34,20 @@ eval "expected=\$${os}_${arch}"
 suffix=''
 [ "$os" = windows ] && suffix='.exe'
 
+checksum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
+program="$folder/agent-bridge$suffix"
+if [ -f "$program" ] && [ "$(checksum "$program")" = "$expected" ]; then
+  printf 'agent-bridge %s was already in %s\n' "$version" "$folder"
+  exit 0
+fi
+
 mkdir -p "$folder"
 download="$folder/.agent-bridge.download"
 trap 'rm -f "$download"' EXIT
 curl -fsSL --proto '=https' -o "$download" "https://github.com/lamasdev/agent-bridge-mcp/releases/download/v$version/agent-bridge-$os-$arch$suffix" || fail 'the download failed'
 
-if command -v sha256sum >/dev/null; then actual="$(sha256sum "$download")"; else actual="$(shasum -a 256 "$download")"; fi
-[ "${actual%% *}" = "$expected" ] || fail 'the download is not the expected binary, so it was not installed'
+[ "$(checksum "$download")" = "$expected" ] || fail 'the download is not the expected binary, so it was not installed'
 
 chmod +x "$download"
-mv -f "$download" "$folder/agent-bridge$suffix"
+mv -f "$download" "$program"
 printf 'agent-bridge %s is ready in %s\n' "$version" "$folder"
