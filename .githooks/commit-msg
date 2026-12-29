@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Checks that a commit message follows Conventional Commits and credits no tools.
+# Usage: commit-msg <message-file>
+set -euo pipefail
+
+file="$1"
+
+# Leaves out git's comments and everything below the scissors line.
+msg="$(awk '/^# -+ >8 -+$/ {exit} !/^#/ {print}' "$file")"
+header="$(printf '%s\n' "$msg" | sed -n '1p')"
+
+fail() {
+  printf 'commit-msg: %s\n' "$1" >&2
+  printf '  message: %s\n' "$header" >&2
+  printf '  format:  type(scope): summary (feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert)\n' >&2
+  exit 1
+}
+
+# Messages that git writes, and that are rewritten or never published as they are.
+if printf '%s' "$header" | grep -Eq '^(Merge |fixup! |squash! |amend! )'; then
+  exit 0
+fi
+
+types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+if ! printf '%s' "$header" | grep -Eq "^(${types})(\([a-z0-9][a-z0-9._/-]*\))?!?: .+"; then
+  fail 'the header does not follow Conventional Commits'
+fi
+
+summary="${header#*: }"
+if printf '%s' "$summary" | grep -Eq '^[A-Z]'; then
+  fail 'the summary starts in lower case'
+fi
+if printf '%s' "$summary" | grep -Eq '\.$'; then
+  fail 'the summary has no full stop'
+fi
+if [ "${#header}" -gt 72 ]; then
+  fail "the header is ${#header} characters long (72 at most)"
+fi
+
+second="$(printf '%s\n' "$msg" | sed -n '2p')"
+if [ -n "$second" ]; then
+  fail 'leave a blank line between the header and the body'
+fi
+
+if printf '%s\n' "$msg" | grep -Eiq 'co-authored-by:.*(claude|anthropic|openai|codex|copilot|cursor|gpt)|generated with.*(claude|codex|copilot|cursor)'; then
+  fail 'the message must not credit tools'
+fi
