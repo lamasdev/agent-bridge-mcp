@@ -20,7 +20,7 @@ import (
 	"syscall"
 )
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 func main() {
 	log.SetFlags(0)

@@ -23,13 +23,13 @@ flowchart LR
 On macOS, Linux, WSL or Git Bash:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.0/install.sh | sh -s -- ~/my-agent
+curl -fsSL https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.1/install.sh | sh -s -- ~/my-agent
 ```
 
 On Windows, with PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.0/install.ps1))) "$HOME\my-agent"
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lamasdev/agent-bridge-mcp/v0.3.1/install.ps1))) "$HOME\my-agent"
 ```
 
 It leaves one file in that folder, `agent-bridge`, and touches nothing else. To uninstall it, delete the file. With Go, `go install github.com/lamasdev/agent-bridge-mcp@latest` works too, and names it `agent-bridge-mcp`.

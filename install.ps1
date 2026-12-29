@@ -8,9 +8,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 # pinned by scripts/build.sh
-$version = '0.3.0'
-$windows_arm64 = 'fb2ce324171983a74d3dfde4499e8f7205fd7e46ff99047da8c7427190d849b7'
-$windows_amd64 = '1b384a8711791242a5e3b26e4f904ce107721a06f82237f7b81fcf79862a2bb7'
+$version = '0.3.1'
+$windows_arm64 = '3bbc2a98f8e88d7541c6d31e39e5ff82046d8dae35b11d7118ecfd748989300b'
+$windows_amd64 = 'a81cdbbc5d7df115d60404e3c26086543372e99c1425e5b9999ab9e6c7c84ba7'
 # end
 
 # A 32-bit PowerShell says what the computer really is in the second variable.
