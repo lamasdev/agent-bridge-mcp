@@ -36,48 +36,6 @@ jobs:
           (cd dist && sha256sum -- * > SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
 
-  # What people do, on the computers they have: the installers of this commit with the binaries of this release.
   install:
     needs: publish
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    env:
-      SOURCE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
-      EXPECTED: ${{ github.ref_name }}
-    steps:
-      - name: Install from Bash, twice
-        shell: bash
-        run: |
-          curl -fsSL "$SOURCE/install.sh" | sh -s -- "$RUNNER_TEMP/from bash" | grep 'is ready'
-          curl -fsSL "$SOURCE/install.sh" | sh -s -- "$RUNNER_TEMP/from bash" | grep 'was already'
-          test "v$("$RUNNER_TEMP/from bash/agent-bridge" version)" = "$EXPECTED"
-      - name: Install from Windows PowerShell, twice, and refuse another binary
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          $folder = "$env:RUNNER_TEMP\from powershell"
-          $installer = irm "$env:SOURCE/install.ps1"
-          foreach ($said in 'is ready', 'was already') {
-            $answer = & ([scriptblock]::Create($installer)) $folder
-            if ($answer -notmatch $said) { throw "Unexpected answer: $answer" }
-          }
-          if ("v$(& "$folder\agent-bridge.exe" version)" -ne $env:EXPECTED) { throw 'Another version' }
-          $refused = $false
-          try { & ([scriptblock]::Create(($installer -replace "= '[0-9a-f]{64}'", "= '0'"))) "$env:RUNNER_TEMP\other" } catch { $refused = "$_" -match 'not the expected binary' }
-          if (-not $refused -or (Get-ChildItem "$env:RUNNER_TEMP\other" -Force)) { throw 'It installed another binary' }
-      # Agents are installed as a program or, from npm, as a script. PowerShell passes "--" on to each in its own way.
-      - name: Connect from PowerShell as the README says
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: |
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\bin" | Out-Null
-          'python -c "import sys; print(sys.argv[1:])" $args' | Set-Content "$env:RUNNER_TEMP\bin\claude.ps1"
-          $env:PATH = "$env:RUNNER_TEMP\bin;$env:PATH"
-          foreach ($claude in { claude @args }, { python -c 'import sys; print(sys.argv[1:])' @args }) {
-            $received = & $claude mcp add my-service -e BRIDGE_URL=https://example.com/agent -e BRIDGE_TOKEN=your-token '--' "$HOME\my-agent\agent-bridge.exe"
-            Write-Output "$received"
-            if ("$received" -notmatch "'BRIDGE_TOKEN=your-token', '--', '.*agent-bridge.exe'\]") { throw 'The arguments did not arrive whole' }
-          }
+    uses: ./.github/workflows/install.yml

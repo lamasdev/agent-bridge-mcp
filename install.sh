@@ -34,7 +34,8 @@ eval "expected=\$${os}_${arch}"
 suffix=''
 [ "$os" = windows ] && suffix='.exe'
 
-checksum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
+# It never sees the name of the file: with a backslash in it, sha256sum changes what it writes.
+checksum() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi < "$1" | cut -d ' ' -f 1; }
 program="$folder/agent-bridge$suffix"
 if [ -f "$program" ] && [ "$(checksum "$program")" = "$expected" ]; then
   printf 'agent-bridge %s was already in %s\n' "$version" "$folder"
